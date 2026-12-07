@@ -1,0 +1,13 @@
+data/
+*.db
+*.db-wal
+*.db-shm
+web/node_modules/
+web/dist/
+# Built binary at the repo root only. A bare "shopboard" also ignores cmd/shopboard.
+/shopboard
+# Vite output. .gitkeep stays so //go:embed all:dist compiles before npm run build.
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+*.out
+.DS_Store

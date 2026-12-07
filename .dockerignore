@@ -1,0 +1,6 @@
+.git
+data
+web/node_modules
+*.md
+# Built binary at the repo root only. A bare name also drops cmd/shopboard.
+/shopboard
