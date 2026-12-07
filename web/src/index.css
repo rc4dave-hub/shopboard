@@ -1,0 +1,129 @@
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #e4ebf0;
+  --surface: #ffffff;
+  --surface-2: #f3f6f8;
+  --ink: #1a232e;
+  --muted: #5d6d7c;
+  --line: #d3dde5;
+  --accent: #0f6e6b;
+  --accent-ink: #f4fffe;
+  --danger: #9f1239;
+  --warn: #b45309;
+  --column: rgb(255 255 255 / 0.78);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0e141b;
+  --surface: #18212b;
+  --surface-2: #121a23;
+  --ink: #e7eef3;
+  --muted: #93a3b3;
+  --line: #2c3a48;
+  --accent: #2dd4bf;
+  --accent-ink: #042f2e;
+  --danger: #fb7185;
+  --warn: #fbbf24;
+  --column: rgb(24 33 43 / 0.94);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-column: var(--column);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 420px at 8% -10%, rgb(15 110 107 / 0.18), transparent 60%),
+    radial-gradient(700px 380px at 100% 0%, rgb(180 83 9 / 0.09), transparent 55%);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.prose-shop :where(p, ul, ol, pre, blockquote) {
+  margin: 0.45em 0;
+}
+.prose-shop :where(ul) {
+  list-style: disc;
+  padding-left: 1.2em;
+}
+.prose-shop :where(ol) {
+  list-style: decimal;
+  padding-left: 1.2em;
+}
+.prose-shop :where(a) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.prose-shop :where(code) {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--surface-2);
+  padding: 0.05em 0.3em;
+  border-radius: 0.25em;
+}
+.prose-shop :where(pre) {
+  background: var(--surface-2);
+  padding: 0.65em 0.8em;
+  overflow: auto;
+  border-radius: 0.5em;
+}
+.prose-shop :where(pre code) {
+  background: transparent;
+  padding: 0;
+}
+.prose-shop :where(h1, h2, h3) {
+  font-weight: 600;
+  margin: 0.7em 0 0.25em;
+}
+.prose-shop :where(blockquote) {
+  border-left: 3px solid var(--line);
+  padding-left: 0.7em;
+  color: var(--muted);
+}
+
+.board-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
