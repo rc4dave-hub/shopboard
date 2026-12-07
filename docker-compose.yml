@@ -1,0 +1,39 @@
+# Shopboard — paste this into TrueNAS SCALE:
+# Apps → Discover Apps → Custom App → Install via YAML
+#
+# Before you paste, edit:
+#   volumes      your pool path, for example /mnt/tank/apps/shopboard
+#   TZ           the shop's timezone, so "due today" matches the floor
+#   SHOPBOARD_SECRET   a long random string (openssl rand -hex 32)
+#   ports        the host port (3001 matches a typical WeKan setup)
+# The image is already ghcr.io/rc4dave-hub/shopboard:latest.
+#
+# This file has no `build:` key. TrueNAS pulls the image; it does not
+# compile source. To build on a machine that has the source, use
+# docker-compose.local.yml instead (`docker compose -f docker-compose.local.yml up -d --build`).
+
+services:
+  shopboard:
+    image: ghcr.io/rc4dave-hub/shopboard:latest
+    container_name: shopboard
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      TZ: America/Denver
+      PUID: "568"
+      PGID: "568"
+      SHOPBOARD_DATA: /data
+      SHOPBOARD_ADDR: ":3001"
+      SHOPBOARD_SECRET: replace-with-a-long-random-string
+      SHOPBOARD_MAX_UPLOAD_MB: "25"
+      # Set to 1 only when Shopboard is served over HTTPS.
+      SHOPBOARD_SECURE_COOKIE: "0"
+    volumes:
+      - /mnt/YOURPOOL/apps/shopboard:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

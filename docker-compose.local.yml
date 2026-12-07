@@ -1,0 +1,31 @@
+# Build and run from this source tree:
+#   docker compose -f docker-compose.local.yml up -d --build
+# Then open http://127.0.0.1:3001
+# Stop with: docker compose -f docker-compose.local.yml down
+# Data is stored in ./data (gitignored).
+
+services:
+  shopboard:
+    image: shopboard:local
+    build: .
+    container_name: shopboard
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      TZ: America/New_York
+      PUID: "568"
+      PGID: "568"
+      SHOPBOARD_DATA: /data
+      SHOPBOARD_ADDR: ":3001"
+      SHOPBOARD_SECRET: local-dev-secret-change-me
+      SHOPBOARD_MAX_UPLOAD_MB: "25"
+      SHOPBOARD_SECURE_COOKIE: "0"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
