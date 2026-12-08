@@ -127,3 +127,17 @@ body::before {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+
+.card-archive {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-archive {
+    opacity: 0;
+  }
+  .group:hover .card-archive,
+  .group:focus-within .card-archive {
+    opacity: 1;
+  }
+}

@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, errorMessage } from '../api.ts'
 import { Markdown } from '../lib/markdown.tsx'
@@ -16,12 +16,14 @@ export function CardModal({
   revision,
   onClose,
   onChanged,
+  onArchive,
 }: {
   cardId: string
   board: BoardPayload
   revision: number
   onClose: () => void
   onChanged: () => void
+  onArchive: () => void
 }) {
   const toast = useToast()
   const { user } = useAuth()
@@ -96,7 +98,14 @@ export function CardModal({
       <div ref={rootRef}>
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-medium tracking-wide text-muted uppercase">{listName}</p>
-          <button type="button" aria-label="Close card" onClick={onClose} className="rounded p-1 hover:bg-surface-2"><X size={18} /></button>
+          <span className="flex items-center gap-1">
+            {!detail.card.archived && (
+              <button type="button" aria-label="Archive card" onClick={onArchive} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-danger">
+                <Trash2 size={18} />
+              </button>
+            )}
+            <button type="button" aria-label="Close card" onClick={onClose} className="rounded p-1 hover:bg-surface-2"><X size={18} /></button>
+          </span>
         </div>
         {detail.card.archived && (
           <p className="mt-2 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
@@ -301,7 +310,12 @@ export function CardModal({
                   )
                 })}
               </div>
-              <LabelEditor boardId={board.board.id} onChanged={() => void run(async () => {})} />
+              <LabelManager
+                labels={board.labels}
+                cards={board.cards}
+                boardId={board.board.id}
+                onChanged={() => void run(async () => {})}
+              />
             </section>
             <section className="flex flex-wrap gap-2">
               {detail.card.archived ? (
@@ -316,9 +330,7 @@ export function CardModal({
                     }
                   }}>Delete forever</Button>
                 </>
-              ) : (
-                <Button size="sm" variant="soft" onClick={() => void run(() => api(`/api/cards/${cardId}/archive`, { method: 'POST', json: {} }))}>Archive card</Button>
-              )}
+              ) : null}
             </section>
           </aside>
         </div>
@@ -375,40 +387,153 @@ function CommentForm({ onAdd }: { onAdd: (body: string) => Promise<void> }) {
   )
 }
 
-function LabelEditor({ boardId, onChanged }: { boardId: string; onChanged: () => void }) {
+function labelUsage(cards: BoardPayload['cards'], labelId: string) {
+  return cards.filter((card) => card.labels.some((label) => label.id === labelId)).length
+}
+
+function deleteLabelCopy(name: string, count: number) {
+  const title = name.trim() || 'this label'
+  const use = count === 0 ? 'It is not on any cards.' : count === 1 ? 'It is on 1 card.' : `It is on ${count} cards.`
+  return `Delete “${title}”? ${use} Deleting it removes the label from every card on this board.`
+}
+
+function LabelManager({
+  labels,
+  cards,
+  boardId,
+  onChanged,
+}: {
+  labels: BoardPayload['labels']
+  cards: BoardPayload['cards']
+  boardId: string
+  onChanged: () => void
+}) {
   const toast = useToast()
   const [name, setName] = useState('')
   const [color, setColor] = useState('teal')
-  const [open, setOpen] = useState(false)
-  if (!open) {
-    return <button type="button" className="mt-2 text-xs text-accent" onClick={() => setOpen(true)}>New label</button>
-  }
+  const [adding, setAdding] = useState(false)
+
   return (
-    <form
-      className="mt-2 space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void api(`/api/boards/${boardId}/labels`, { json: { name, color } })
-          .then(() => {
-            setName('')
-            onChanged()
-          })
-          .catch((err: unknown) => toast.error(errorMessage(err)))
-      }}
-    >
-      <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Label name" aria-label="Label name" />
-      <div className="flex flex-wrap gap-1">
-        {labelColors.map((swatch) => (
-          <button
-            key={swatch}
-            type="button"
-            aria-label={swatch}
-            onClick={() => setColor(swatch)}
-            className={cx('h-5 w-5 rounded-full ring-offset-2 ring-offset-surface', labelClass[swatch], color === swatch && 'ring-2 ring-ink')}
+    <div className="mt-3 space-y-2">
+      <p className="text-xs font-medium text-muted">Board labels</p>
+      <ul className="space-y-2">
+        {labels.map((label) => (
+          <LabelRow
+            key={label.id}
+            label={label}
+            count={labelUsage(cards, label.id)}
+            onSave={(nextName, nextColor) =>
+              api(`/api/labels/${label.id}`, { method: 'PATCH', json: { name: nextName, color: nextColor } }).then(onChanged)
+            }
+            onDelete={() => api(`/api/labels/${label.id}`, { method: 'DELETE' }).then(onChanged)}
+            onError={(err) => toast.error(errorMessage(err))}
           />
         ))}
+      </ul>
+      {adding ? (
+        <form
+          className="space-y-2 rounded-lg border border-line p-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void api(`/api/boards/${boardId}/labels`, { json: { name, color } })
+              .then(() => {
+                setName('')
+                setAdding(false)
+                onChanged()
+              })
+              .catch((err: unknown) => toast.error(errorMessage(err)))
+          }}
+        >
+          <TextInput value={name} onChange={(event) => setName(event.target.value)} placeholder="Label name" aria-label="New label name" />
+          <ColorDots color={color} onPick={setColor} />
+          <div className="flex gap-2">
+            <Button type="submit" size="sm">Add label</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="text-xs text-accent" onClick={() => setAdding(true)}>New label</button>
+      )}
+    </div>
+  )
+}
+
+function LabelRow({
+  label,
+  count,
+  onSave,
+  onDelete,
+  onError,
+}: {
+  label: BoardPayload['labels'][number]
+  count: number
+  onSave: (name: string, color: string) => Promise<unknown>
+  onDelete: () => Promise<unknown>
+  onError: (err: unknown) => void
+}) {
+  const [name, setName] = useState(label.name)
+  const [confirming, setConfirming] = useState(false)
+  useEffect(() => setName(label.name), [label.name])
+
+  function save(nextName: string, nextColor: string) {
+    if (nextName === label.name && nextColor === label.color) return
+    void onSave(nextName, nextColor).catch(onError)
+  }
+
+  return (
+    <li className="rounded-lg border border-line p-2">
+      <div className="flex items-center gap-2">
+        <span className={cx('h-3 w-3 shrink-0 rounded-full', labelClass[label.color] ?? labelClass.slate)} aria-hidden="true" />
+        <input
+          value={name}
+          aria-label={`Rename ${label.name || label.color}`}
+          onChange={(event) => setName(event.target.value)}
+          onBlur={() => save(name.trim(), label.color)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+          }}
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        />
+        <button type="button" className="text-xs text-danger" onClick={() => setConfirming(true)}>
+          Delete
+        </button>
       </div>
-      <Button type="submit" size="sm">Add label</Button>
-    </form>
+      <div className="mt-2">
+        <ColorDots color={label.color} onPick={(next) => save(name.trim(), next)} />
+      </div>
+      {confirming && (
+        <div className="mt-2 rounded-md bg-surface-2 p-2">
+          <p className="text-xs leading-relaxed">{deleteLabelCopy(label.name, count)}</p>
+          <div className="mt-2 flex gap-2">
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                void onDelete().then(() => setConfirming(false)).catch(onError)
+              }}
+            >
+              Delete label
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function ColorDots({ color, onPick }: { color: string; onPick: (color: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {labelColors.map((swatch) => (
+        <button
+          key={swatch}
+          type="button"
+          aria-label={swatch}
+          onClick={() => onPick(swatch)}
+          className={cx('h-5 w-5 rounded-full ring-offset-2 ring-offset-surface', labelClass[swatch], color === swatch && 'ring-2 ring-ink')}
+        />
+      ))}
+    </div>
   )
 }

@@ -22,7 +22,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Archive, GripVertical, Plus, Share2, X } from 'lucide-react'
+import { Archive, GripVertical, Plus, Share2, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.ts'
@@ -219,6 +219,24 @@ export function BoardPage() {
     await reload()
   }
 
+  async function archiveCard(cardId: string) {
+    try {
+      await api(`/api/cards/${cardId}/archive`, { method: 'POST', json: {} })
+      if (openCard === cardId) setOpenCard(null)
+      await reload()
+      toast.push('Card archived —', 'ok', {
+        label: 'Undo',
+        onClick: () => {
+          void api(`/api/cards/${cardId}/restore`, { method: 'POST', json: {} })
+            .then(() => reload())
+            .catch((err: unknown) => toast.error(errorMessage(err)))
+        },
+      })
+    } catch (err) {
+      toast.error(errorMessage(err))
+    }
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-col gap-2 border-b border-line bg-surface/70 px-3 py-2 sm:flex-row sm:items-center">
@@ -268,6 +286,7 @@ export function BoardPage() {
                     await api(`/api/lists/${list.id}/cards`, { json: { title } })
                     await reload()
                   }}
+                  onArchiveCard={(cardId) => void archiveCard(cardId)}
                 />
               ))}
             </SortableContext>
@@ -287,6 +306,7 @@ export function BoardPage() {
           revision={board.revision}
           onClose={() => setOpenCard(null)}
           onChanged={() => void reload()}
+          onArchive={() => void archiveCard(openCard)}
         />
       )}
       {shareOpen && <ShareDialog board={board} onClose={() => setShareOpen(false)} onChanged={() => void reload()} />}
@@ -387,6 +407,7 @@ function Column({
   onOpen,
   onRename,
   onArchive,
+  onArchiveCard,
   onAdd,
 }: {
   list: BoardList
@@ -396,6 +417,7 @@ function Column({
   onOpen: (id: string) => void
   onRename: (title: string) => Promise<void>
   onArchive: () => Promise<void>
+  onArchiveCard: (cardId: string) => void
   onAdd: (title: string) => Promise<void>
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -462,7 +484,7 @@ function Column({
       <div ref={setDropRef} className="min-h-16 flex-1 space-y-2 overflow-y-auto px-2 py-2">
         <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
           {cards.map((card) => (
-            <SortableCard key={card.id} card={card} users={users} disabled={dragDisabled} onOpen={onOpen} />
+            <SortableCard key={card.id} card={card} users={users} disabled={dragDisabled} onOpen={onOpen} onArchive={() => onArchiveCard(card.id)} />
           ))}
         </SortableContext>
       </div>
@@ -494,7 +516,7 @@ function Column({
   )
 }
 
-function SortableCard({ card, users, disabled, onOpen }: { card: CardSummary; users: User[]; disabled: boolean; onOpen: (id: string) => void }) {
+function SortableCard({ card, users, disabled, onOpen, onArchive }: { card: CardSummary; users: User[]; disabled: boolean; onOpen: (id: string) => void; onArchive: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', listId: card.listId },
@@ -504,12 +526,26 @@ function SortableCard({ card, users, disabled, onOpen }: { card: CardSummary; us
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cx(isDragging && 'opacity-40', disabled ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing')}
+      className={cx('group relative', isDragging && 'opacity-40', disabled ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing')}
       {...attributes}
       {...listeners}
       onClick={() => onOpen(card.id)}
     >
       <CardFace card={card} users={users} />
+      <button
+        type="button"
+        className="card-archive absolute top-1.5 right-1.5 z-10 grid h-7 w-7 place-items-center rounded-md bg-surface text-muted shadow-sm ring-1 ring-line hover:text-danger"
+        aria-label={`Archive ${card.title}`}
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onArchive()
+        }}
+      >
+        <Trash2 size={14} />
+      </button>
     </div>
   )
 }

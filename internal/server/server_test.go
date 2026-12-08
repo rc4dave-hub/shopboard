@@ -400,6 +400,119 @@ func TestBoardListForSwitcher(t *testing.T) {
 	}
 }
 
+func TestDeleteAndRenameLabel(t *testing.T) {
+	_, h := testApp(t)
+	admin := session(t, do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "david", "displayName": "David", "password": "lathe-pass",
+	}))
+	ana := session(t, do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "ana", "displayName": "Ana", "password": "mill-pass1",
+	}))
+	boardID := decode(t, do(h, "POST", "/api/boards", admin, map[string]any{"title": "Floor", "template": true}))["board"].(map[string]any)["id"].(string)
+	full := decode(t, do(h, "GET", "/api/boards/"+boardID, admin, nil))
+	listID := full["lists"].([]any)[0].(map[string]any)["id"].(string)
+	labelID := full["labels"].([]any)[0].(map[string]any)["id"].(string)
+	cardA := decode(t, do(h, "POST", "/api/lists/"+listID+"/cards", admin, map[string]string{"title": "Shaft"}))["card"].(map[string]any)["id"].(string)
+	cardB := decode(t, do(h, "POST", "/api/lists/"+listID+"/cards", admin, map[string]string{"title": "Plate"}))["card"].(map[string]any)["id"].(string)
+	if do(h, "POST", "/api/cards/"+cardA+"/labels", admin, map[string]string{"labelId": labelID}).Code != 200 {
+		t.Fatal("tag first card")
+	}
+	if do(h, "POST", "/api/cards/"+cardB+"/labels", admin, map[string]string{"labelId": labelID}).Code != 200 {
+		t.Fatal("tag second card")
+	}
+
+	if do(h, "PATCH", "/api/boards/"+boardID, admin, map[string]any{"visibility": "members"}).Code != 200 {
+		t.Fatal("make private")
+	}
+	if do(h, "DELETE", "/api/labels/"+labelID, ana, nil).Code != 404 {
+		t.Fatal("someone off the board should not delete a label")
+	}
+	if do(h, "PATCH", "/api/labels/"+labelID, ana, map[string]any{"name": "Nope", "color": "blue"}).Code != 404 {
+		t.Fatal("someone off the board should not rename a label")
+	}
+
+	if do(h, "PATCH", "/api/labels/"+labelID, admin, map[string]any{"name": "Hot", "color": "red"}).Code != 200 {
+		t.Fatal("rename label")
+	}
+	renamed := decode(t, do(h, "GET", "/api/boards/"+boardID, admin, nil))
+	var found bool
+	for _, raw := range renamed["labels"].([]any) {
+		label := raw.(map[string]any)
+		if label["id"] == labelID {
+			found = true
+			if label["name"] != "Hot" || label["color"] != "red" {
+				t.Fatalf("label after rename: %#v", label)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("renamed label missing")
+	}
+
+	if do(h, "DELETE", "/api/labels/"+labelID, admin, nil).Code != 200 {
+		t.Fatal("delete label")
+	}
+	after := decode(t, do(h, "GET", "/api/boards/"+boardID, admin, nil))
+	for _, raw := range after["labels"].([]any) {
+		if raw.(map[string]any)["id"] == labelID {
+			t.Fatal("deleted label still on the board")
+		}
+	}
+	for _, raw := range after["cards"].([]any) {
+		card := raw.(map[string]any)
+		for _, lab := range card["labels"].([]any) {
+			if lab.(map[string]any)["id"] == labelID {
+				t.Fatalf("label still on card %v", card["title"])
+			}
+		}
+	}
+}
+
+func TestArchiveRestoreAndDeleteCard(t *testing.T) {
+	_, h := testApp(t)
+	admin := session(t, do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "david", "displayName": "David", "password": "lathe-pass",
+	}))
+	boardID := decode(t, do(h, "POST", "/api/boards", admin, map[string]any{"title": "Floor", "template": true}))["board"].(map[string]any)["id"].(string)
+	full := decode(t, do(h, "GET", "/api/boards/"+boardID, admin, nil))
+	listID := full["lists"].([]any)[0].(map[string]any)["id"].(string)
+	cardID := decode(t, do(h, "POST", "/api/lists/"+listID+"/cards", admin, map[string]string{"title": "Shaft"}))["card"].(map[string]any)["id"].(string)
+
+	if do(h, "DELETE", "/api/cards/"+cardID, admin, nil).Code != 400 {
+		t.Fatal("permanent delete should wait until the card is archived")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/archive", admin, map[string]any{}).Code != 200 {
+		t.Fatal("archive")
+	}
+	archived := decode(t, do(h, "GET", "/api/cards/"+cardID, admin, nil))
+	if archived["card"].(map[string]any)["archived"] != true {
+		t.Fatal("card should be archived")
+	}
+	visible := decode(t, do(h, "GET", "/api/boards/"+boardID, admin, nil))
+	for _, raw := range visible["cards"].([]any) {
+		card := raw.(map[string]any)
+		if card["id"] == cardID && card["archived"] != true {
+			t.Fatal("board payload should mark the card archived")
+		}
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/restore", admin, map[string]any{}).Code != 200 {
+		t.Fatal("restore")
+	}
+	restored := decode(t, do(h, "GET", "/api/cards/"+cardID, admin, nil))
+	if restored["card"].(map[string]any)["archived"] == true {
+		t.Fatal("restored card is still archived")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/archive", admin, map[string]any{}).Code != 200 {
+		t.Fatal("archive again")
+	}
+	if do(h, "DELETE", "/api/cards/"+cardID, admin, nil).Code != 200 {
+		t.Fatal("permanent delete")
+	}
+	if do(h, "GET", "/api/cards/"+cardID, admin, nil).Code != 404 {
+		t.Fatal("deleted card should be gone")
+	}
+}
+
 func boardTitles(t *testing.T, raw any) []string {
 	t.Helper()
 	items, ok := raw.([]any)
