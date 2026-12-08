@@ -258,7 +258,7 @@ func (s *Server) writeHome(w http.ResponseWriter, u store.User, changed bool) {
 
 func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
-	if !ok {
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	var body struct {
@@ -436,8 +436,8 @@ func (s *Server) removeBoardMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createList(w http.ResponseWriter, r *http.Request) {
-	_, b, ok := s.requireBoard(w, r)
-	if !ok {
+	u, b, ok := s.requireBoard(w, r)
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	var body struct {
@@ -474,8 +474,8 @@ func (s *Server) reorderLists(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createLabel(w http.ResponseWriter, r *http.Request) {
-	_, b, ok := s.requireBoard(w, r)
-	if !ok {
+	u, b, ok := s.requireBoard(w, r)
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	var body struct {
@@ -667,8 +667,8 @@ func (s *Server) archiveCard(w http.ResponseWriter, r *http.Request) { s.setCard
 func (s *Server) restoreCard(w http.ResponseWriter, r *http.Request) { s.setCardArchived(w, r, false) }
 
 func (s *Server) setCardArchived(w http.ResponseWriter, r *http.Request, archived bool) {
-	_, cardID, ok := s.requireCard(w, r)
-	if !ok {
+	u, cardID, ok := s.requireCard(w, r)
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	rev, err := s.store.SetCardArchived(cardID, archived)
@@ -680,8 +680,8 @@ func (s *Server) setCardArchived(w http.ResponseWriter, r *http.Request, archive
 }
 
 func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
-	_, cardID, ok := s.requireCard(w, r)
-	if !ok {
+	u, cardID, ok := s.requireCard(w, r)
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	ids, rev, err := s.store.DeleteCard(cardID)
@@ -777,13 +777,11 @@ func (s *Server) createChecklist(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renameChecklist(w http.ResponseWriter, r *http.Request) {
-	boardID, ok := s.requireRelatedBoard(w, r, func() (string, error) {
+	if _, ok := s.requireRelatedBoard(w, r, func() (string, error) {
 		return s.store.ChecklistBoard(r.PathValue("checklistID"))
-	})
-	if !ok {
+	}); !ok {
 		return
 	}
-	_ = boardID
 	var body struct {
 		Title string `json:"title"`
 	}
@@ -933,9 +931,10 @@ func (s *Server) patchLabel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteLabel(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireRelatedBoard(w, r, func() (string, error) {
+	u, ok := s.requireRelatedBoard(w, r, func() (string, error) {
 		return s.store.LabelBoard(r.PathValue("labelID"))
-	}); !ok {
+	})
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	rev, err := s.store.DeleteLabel(r.PathValue("labelID"))
@@ -946,18 +945,18 @@ func (s *Server) deleteLabel(w http.ResponseWriter, r *http.Request) {
 	s.writeRev(w, rev, nil)
 }
 
-func (s *Server) requireRelatedBoard(w http.ResponseWriter, r *http.Request, lookup func() (string, error)) (string, bool) {
+func (s *Server) requireRelatedBoard(w http.ResponseWriter, r *http.Request, lookup func() (string, error)) (store.User, bool) {
 	u, ok := s.requireUser(w, r)
 	if !ok {
-		return "", false
+		return store.User{}, false
 	}
 	boardID, err := lookup()
 	if err != nil {
 		writeStoreErr(w, err)
-		return "", false
+		return store.User{}, false
 	}
 	if !s.allowBoard(w, u, boardID) {
-		return "", false
+		return store.User{}, false
 	}
-	return boardID, true
+	return u, true
 }

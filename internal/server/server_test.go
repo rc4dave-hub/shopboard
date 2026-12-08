@@ -513,6 +513,108 @@ func TestArchiveRestoreAndDeleteCard(t *testing.T) {
 	}
 }
 
+func TestShopPermissions(t *testing.T) {
+	_, h := testApp(t)
+	adminRR := do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "david", "displayName": "David", "password": "lathe-pass",
+	})
+	admin := session(t, adminRR)
+	anaRR := do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "ana", "displayName": "Ana", "password": "mill-pass1",
+	})
+	ana := session(t, anaRR)
+	anaID := decode(t, anaRR)["user"].(map[string]any)["id"].(string)
+
+	if do(h, "POST", "/api/boards", "", map[string]any{"title": "Nope", "template": false}).Code != 401 {
+		t.Fatal("signed-out visitors cannot create a board")
+	}
+	if do(h, "POST", "/api/boards", ana, map[string]any{"title": "Nope", "template": false}).Code != 403 {
+		t.Fatal("a non-admin cannot create a board")
+	}
+
+	boardID := decode(t, do(h, "POST", "/api/boards", admin, map[string]any{"title": "Floor", "template": true}))["board"].(map[string]any)["id"].(string)
+	full := decode(t, do(h, "GET", "/api/boards/"+boardID, ana, nil))
+	lists := full["lists"].([]any)
+	listID := lists[0].(map[string]any)["id"].(string)
+	otherList := lists[1].(map[string]any)["id"].(string)
+	labelID := full["labels"].([]any)[0].(map[string]any)["id"].(string)
+
+	if do(h, "POST", "/api/boards/"+boardID+"/lists", ana, map[string]string{"title": "Hold rack"}).Code != 403 {
+		t.Fatal("a non-admin cannot create a list")
+	}
+	if do(h, "POST", "/api/boards/"+boardID+"/labels", ana, map[string]string{"name": "Hot", "color": "red"}).Code != 403 {
+		t.Fatal("a non-admin cannot create a label")
+	}
+	if do(h, "DELETE", "/api/labels/"+labelID, ana, nil).Code != 403 {
+		t.Fatal("a non-admin cannot delete a label")
+	}
+	if do(h, "PATCH", "/api/labels/"+labelID, ana, map[string]any{"name": "Hot", "color": "red"}).Code != 200 {
+		t.Fatal("a non-admin can still rename and recolor a label")
+	}
+
+	cardID := decode(t, do(h, "POST", "/api/lists/"+listID+"/cards", ana, map[string]string{"title": "Face the plate"}))["card"].(map[string]any)["id"].(string)
+	if do(h, "PATCH", "/api/cards/"+cardID, ana, map[string]any{"title": "Face the fixture plate"}).Code != 200 {
+		t.Fatal("a non-admin can edit a card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/move", ana, map[string]any{"listId": otherList, "index": 0}).Code != 200 {
+		t.Fatal("a non-admin can move a card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/labels", ana, map[string]string{"labelId": labelID}).Code != 200 {
+		t.Fatal("a non-admin can select a label")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/archive", "", map[string]any{}).Code != 401 {
+		t.Fatal("signed-out visitors cannot archive a card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/archive", ana, map[string]any{}).Code != 403 {
+		t.Fatal("a non-admin cannot archive a card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/archive", admin, map[string]any{}).Code != 200 {
+		t.Fatal("an admin can archive a card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/restore", ana, map[string]any{}).Code != 403 {
+		t.Fatal("a non-admin cannot restore an archived card")
+	}
+	if do(h, "DELETE", "/api/cards/"+cardID, ana, nil).Code != 403 {
+		t.Fatal("a non-admin cannot permanently delete an archived card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/restore", admin, map[string]any{}).Code != 200 {
+		t.Fatal("an admin can restore a card")
+	}
+
+	hold := decode(t, do(h, "POST", "/api/boards/"+boardID+"/lists", admin, map[string]string{"title": "Hold rack"}))["list"].(map[string]any)["id"].(string)
+	if do(h, "PATCH", "/api/lists/"+hold, ana, map[string]string{"title": "Hold"}).Code != 200 {
+		t.Fatal("a non-admin can still rename a list")
+	}
+	if do(h, "POST", "/api/lists/"+hold+"/archive", ana, map[string]any{}).Code != 200 {
+		t.Fatal("a non-admin can still archive a list")
+	}
+	if do(h, "POST", "/api/lists/"+hold+"/restore", ana, map[string]any{}).Code != 200 {
+		t.Fatal("a non-admin can still restore a list")
+	}
+	if do(h, "PATCH", "/api/boards/"+boardID, ana, map[string]any{"title": "Floor west"}).Code != 200 {
+		t.Fatal("a non-admin can still rename a board")
+	}
+	if do(h, "POST", "/api/boards/"+boardID+"/archive", ana, map[string]any{}).Code != 200 {
+		t.Fatal("a non-admin can still archive a board")
+	}
+	if do(h, "POST", "/api/boards/"+boardID+"/restore", ana, map[string]any{}).Code != 200 {
+		t.Fatal("a non-admin can still restore a board")
+	}
+
+	if do(h, "PATCH", "/api/users/"+anaID, admin, map[string]any{"isAdmin": true}).Code != 200 {
+		t.Fatal("promote")
+	}
+	if do(h, "POST", "/api/boards", ana, map[string]any{"title": "CMM", "template": false}).Code != 200 {
+		t.Fatal("any administrator can create a board, not only the first account")
+	}
+	if do(h, "PATCH", "/api/users/"+anaID, admin, map[string]any{"isAdmin": false}).Code != 200 {
+		t.Fatal("demote")
+	}
+	if do(h, "POST", "/api/boards", ana, map[string]any{"title": "Saw", "template": false}).Code != 403 {
+		t.Fatal("removing the admin role takes creating boards away")
+	}
+}
+
 func boardTitles(t *testing.T, raw any) []string {
 	t.Helper()
 	items, ok := raw.([]any)

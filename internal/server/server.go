@@ -290,11 +290,18 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (store.Use
 	if !ok {
 		return store.User{}, false
 	}
-	if !u.IsAdmin {
-		writeErr(w, http.StatusForbidden, "Administrator only")
+	if !allowAdmin(w, u) {
 		return store.User{}, false
 	}
 	return u, true
+}
+
+func allowAdmin(w http.ResponseWriter, u store.User) bool {
+	if u.IsAdmin {
+		return true
+	}
+	writeErr(w, http.StatusForbidden, "Administrator only")
+	return false
 }
 
 func (s *Server) allowBoard(w http.ResponseWriter, u store.User, boardID string) bool {
