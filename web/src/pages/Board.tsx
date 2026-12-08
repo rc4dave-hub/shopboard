@@ -476,16 +476,18 @@ function Column({
           className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none"
         />
         <span className="rounded-full bg-surface px-1.5 text-xs text-muted">{cards.length}</span>
-        <button
-          type="button"
-          className="rounded p-1 text-muted hover:bg-surface"
-          aria-label={`Archive list ${list.title}`}
-          onClick={() => {
-            if (window.confirm(`Archive “${list.title}”? Cards in it stay with the list.`)) void onArchive()
-          }}
-        >
-          <Archive size={14} />
-        </button>
+        {canArchive && (
+          <button
+            type="button"
+            className="rounded p-1 text-muted hover:bg-surface"
+            aria-label={`Archive list ${list.title}`}
+            onClick={() => {
+              if (window.confirm(`Archive “${list.title}”? Cards in it stay with the list.`)) void onArchive()
+            }}
+          >
+            <Archive size={14} />
+          </button>
+        )}
       </header>
       <div ref={setDropRef} className="min-h-16 flex-1 space-y-2 overflow-y-auto px-2 py-2">
         <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
@@ -681,12 +683,14 @@ function ArchiveDrawer({
           {lists.map((list) => (
             <li key={list.id} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2">
               <span className="text-sm">{list.title}</span>
-              <span className="flex gap-2">
-                <Button size="sm" variant="soft" onClick={() => void act(`/api/lists/${list.id}/restore`)}>Restore</Button>
-                <Button size="sm" variant="ghost" className="text-danger" onClick={() => {
-                  if (window.confirm(`Delete “${list.title}” and its cards forever?`)) void act(`/api/lists/${list.id}`, 'DELETE')
-                }}>Delete</Button>
-              </span>
+              {admin && (
+                <span className="flex gap-2">
+                  <Button size="sm" variant="soft" onClick={() => void act(`/api/lists/${list.id}/restore`)}>Restore</Button>
+                  <Button size="sm" variant="ghost" className="text-danger" onClick={() => {
+                    if (window.confirm(`Delete “${list.title}” and its cards forever?`)) void act(`/api/lists/${list.id}`, 'DELETE')
+                  }}>Delete</Button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

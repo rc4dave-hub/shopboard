@@ -548,8 +548,11 @@ func TestShopPermissions(t *testing.T) {
 	if do(h, "DELETE", "/api/labels/"+labelID, ana, nil).Code != 403 {
 		t.Fatal("a non-admin cannot delete a label")
 	}
-	if do(h, "PATCH", "/api/labels/"+labelID, ana, map[string]any{"name": "Hot", "color": "red"}).Code != 200 {
-		t.Fatal("a non-admin can still rename and recolor a label")
+	if do(h, "PATCH", "/api/labels/"+labelID, ana, map[string]any{"name": "Hot", "color": "red"}).Code != 403 {
+		t.Fatal("a non-admin cannot rename or recolor a label")
+	}
+	if do(h, "PATCH", "/api/labels/"+labelID, admin, map[string]any{"name": "Hot", "color": "red"}).Code != 200 {
+		t.Fatal("an admin can rename and recolor a label")
 	}
 
 	cardID := decode(t, do(h, "POST", "/api/lists/"+listID+"/cards", ana, map[string]string{"title": "Face the plate"}))["card"].(map[string]any)["id"].(string)
@@ -561,6 +564,12 @@ func TestShopPermissions(t *testing.T) {
 	}
 	if do(h, "POST", "/api/cards/"+cardID+"/labels", ana, map[string]string{"labelId": labelID}).Code != 200 {
 		t.Fatal("a non-admin can select a label")
+	}
+	if do(h, "DELETE", "/api/cards/"+cardID+"/labels/"+labelID, ana, nil).Code != 200 {
+		t.Fatal("a non-admin can clear a label from a card")
+	}
+	if do(h, "POST", "/api/cards/"+cardID+"/labels", ana, map[string]string{"labelId": labelID}).Code != 200 {
+		t.Fatal("a non-admin can select that label again")
 	}
 	if do(h, "POST", "/api/cards/"+cardID+"/archive", "", map[string]any{}).Code != 401 {
 		t.Fatal("signed-out visitors cannot archive a card")
@@ -585,11 +594,20 @@ func TestShopPermissions(t *testing.T) {
 	if do(h, "PATCH", "/api/lists/"+hold, ana, map[string]string{"title": "Hold"}).Code != 200 {
 		t.Fatal("a non-admin can still rename a list")
 	}
-	if do(h, "POST", "/api/lists/"+hold+"/archive", ana, map[string]any{}).Code != 200 {
-		t.Fatal("a non-admin can still archive a list")
+	if do(h, "POST", "/api/lists/"+hold+"/archive", ana, map[string]any{}).Code != 403 {
+		t.Fatal("a non-admin cannot archive a list")
 	}
-	if do(h, "POST", "/api/lists/"+hold+"/restore", ana, map[string]any{}).Code != 200 {
-		t.Fatal("a non-admin can still restore a list")
+	if do(h, "POST", "/api/lists/"+hold+"/archive", admin, map[string]any{}).Code != 200 {
+		t.Fatal("an admin can archive a list")
+	}
+	if do(h, "POST", "/api/lists/"+hold+"/restore", ana, map[string]any{}).Code != 403 {
+		t.Fatal("a non-admin cannot restore an archived list")
+	}
+	if do(h, "DELETE", "/api/lists/"+hold, ana, nil).Code != 403 {
+		t.Fatal("a non-admin cannot permanently delete an archived list")
+	}
+	if do(h, "POST", "/api/lists/"+hold+"/restore", admin, map[string]any{}).Code != 200 {
+		t.Fatal("an admin can restore a list")
 	}
 	if do(h, "PATCH", "/api/boards/"+boardID, ana, map[string]any{"title": "Floor west"}).Code != 200 {
 		t.Fatal("a non-admin can still rename a board")

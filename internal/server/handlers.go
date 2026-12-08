@@ -532,8 +532,8 @@ func (s *Server) archiveList(w http.ResponseWriter, r *http.Request) { s.setList
 func (s *Server) restoreList(w http.ResponseWriter, r *http.Request) { s.setListArchived(w, r, false) }
 
 func (s *Server) setListArchived(w http.ResponseWriter, r *http.Request, archived bool) {
-	_, _, ok := s.requireList(w, r)
-	if !ok {
+	u, _, ok := s.requireList(w, r)
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	rev, err := s.store.SetListArchived(r.PathValue("listID"), archived)
@@ -545,8 +545,8 @@ func (s *Server) setListArchived(w http.ResponseWriter, r *http.Request, archive
 }
 
 func (s *Server) deleteList(w http.ResponseWriter, r *http.Request) {
-	_, _, ok := s.requireList(w, r)
-	if !ok {
+	u, _, ok := s.requireList(w, r)
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	ids, rev, err := s.store.DeleteList(r.PathValue("listID"))
@@ -910,9 +910,10 @@ func (s *Server) deleteComment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) patchLabel(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireRelatedBoard(w, r, func() (string, error) {
+	u, ok := s.requireRelatedBoard(w, r, func() (string, error) {
 		return s.store.LabelBoard(r.PathValue("labelID"))
-	}); !ok {
+	})
+	if !ok || !allowAdmin(w, u) {
 		return
 	}
 	var body struct {

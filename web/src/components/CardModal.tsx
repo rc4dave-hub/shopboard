@@ -310,12 +310,14 @@ export function CardModal({
                   )
                 })}
               </div>
-              <LabelManager
-                labels={board.labels}
-                cards={board.cards}
-                boardId={board.board.id}
-                onChanged={() => void run(async () => {})}
-              />
+              {user?.isAdmin && (
+                <LabelManager
+                  labels={board.labels}
+                  cards={board.cards}
+                  boardId={board.board.id}
+                  onChanged={() => void run(async () => {})}
+                />
+              )}
             </section>
             {user?.isAdmin && detail.card.archived && (
               <section className="flex flex-wrap gap-2">
