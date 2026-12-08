@@ -357,3 +357,67 @@ func TestCrossSiteAndAttachment(t *testing.T) {
 	}
 	_ = st
 }
+
+func TestBoardListForSwitcher(t *testing.T) {
+	_, h := testApp(t)
+	admin := session(t, do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "david", "displayName": "David", "password": "lathe-pass",
+	}))
+	ana := session(t, do(h, "POST", "/api/auth/register", "", map[string]string{
+		"username": "ana", "displayName": "Ana", "password": "mill-pass1",
+	}))
+	floor := decode(t, do(h, "POST", "/api/boards", admin, map[string]any{"title": "Floor", "template": false}))["board"].(map[string]any)["id"].(string)
+	quotes := decode(t, do(h, "POST", "/api/boards", admin, map[string]any{"title": "Quotes", "template": false}))["board"].(map[string]any)["id"].(string)
+	if do(h, "PATCH", "/api/boards/"+quotes, admin, map[string]any{"visibility": "members"}).Code != 200 {
+		t.Fatal("make quotes private")
+	}
+
+	anaList := decode(t, do(h, "GET", "/api/boards", ana, nil))
+	anaActive := boardTitles(t, anaList["boards"])
+	if !containsTitle(anaActive, "Floor") || containsTitle(anaActive, "Quotes") {
+		t.Fatalf("ana boards: %v", anaActive)
+	}
+	if len(boardTitles(t, anaList["archived"])) != 0 {
+		t.Fatal("ana should have no archived boards")
+	}
+
+	if do(h, "POST", "/api/boards/"+floor+"/archive", admin, map[string]any{}).Code != 200 {
+		t.Fatal("archive floor")
+	}
+	davidList := decode(t, do(h, "GET", "/api/boards", admin, nil))
+	if containsTitle(boardTitles(t, davidList["boards"]), "Floor") {
+		t.Fatal("archived board should leave the active list")
+	}
+	if !containsTitle(boardTitles(t, davidList["archived"]), "Floor") {
+		t.Fatal("owner should still see the archived board in the archive list")
+	}
+	if !containsTitle(boardTitles(t, davidList["boards"]), "Quotes") {
+		t.Fatal("private board stays on the owner's active list")
+	}
+	anaAfter := decode(t, do(h, "GET", "/api/boards", ana, nil))
+	if containsTitle(boardTitles(t, anaAfter["boards"]), "Floor") || containsTitle(boardTitles(t, anaAfter["boards"]), "Quotes") {
+		t.Fatalf("ana active after archive: %v", boardTitles(t, anaAfter["boards"]))
+	}
+}
+
+func boardTitles(t *testing.T, raw any) []string {
+	t.Helper()
+	items, ok := raw.([]any)
+	if !ok {
+		t.Fatalf("board list was %T", raw)
+	}
+	var titles []string
+	for _, item := range items {
+		titles = append(titles, item.(map[string]any)["title"].(string))
+	}
+	return titles
+}
+
+func containsTitle(titles []string, want string) bool {
+	for _, title := range titles {
+		if title == want {
+			return true
+		}
+	}
+	return false
+}

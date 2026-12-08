@@ -32,7 +32,7 @@ services:
     volumes:
       - /mnt/YOURPOOL/apps/shopboard:/data
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"]
+      test: ["CMD", "/usr/local/bin/shopboard", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
