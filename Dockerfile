@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     go build -trimpath -ldflags="-s -w" -o /out/shopboard ./cmd/shopboard
 
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates su-exec tzdata wget \
+RUN apk add --no-cache ca-certificates su-exec tzdata \
     && mkdir -p /data/attachments
 COPY entrypoint.sh /entrypoint.sh
 COPY --from=build /out/shopboard /usr/local/bin/shopboard
@@ -31,3 +31,5 @@ ENV SHOPBOARD_DATA=/data \
     PUID=568 \
     PGID=568
 ENTRYPOINT ["/entrypoint.sh"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["/usr/local/bin/shopboard", "healthcheck"]

@@ -62,6 +62,19 @@ TrueNAS pulls an image. It does not compile this repository. The compose file al
 
 The host port is **3001** (`3001:3001`). Change the left-hand number if 3001 is taken. The process inside the container keeps listening on 3001.
 
+TrueNAS stays on Deploying until the container health check passes. The check is the `shopboard healthcheck` command in the compose file (it asks `http://127.0.0.1` and, if needed, `http://[::1]` for `/api/health`). When you upgrade an app that was pasted from an older compose file, replace the old `wget` healthcheck with:
+
+```yaml
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/shopboard", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+```
+
+Pulling a new image does not change a healthcheck already saved in the TrueNAS YAML. That block overrides the image’s own `HEALTHCHECK`.
+
 ### 5. Open it and create the administrator
 
 Browse to `http://<truenas-ip>:3001`.
