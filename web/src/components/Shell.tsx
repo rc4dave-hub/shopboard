@@ -6,6 +6,7 @@ import { useAuth } from '../auth.tsx'
 import { useTheme } from '../theme.tsx'
 import { useToast } from '../toast.tsx'
 import { initials } from '../lib/format.ts'
+import { BoardSwitcher } from './BoardSwitcher.tsx'
 import { Button, Mark, TextInput } from './ui.tsx'
 
 export function Shell() {
@@ -17,10 +18,11 @@ export function Shell() {
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-3 py-2 backdrop-blur sm:px-4">
-        <Link to="/" className="rounded-md" aria-label="All boards">
+        <Link to="/" className="shrink-0 rounded-md" aria-label="All boards">
           <Mark />
         </Link>
-        <div className="ml-auto flex items-center gap-1">
+        <BoardSwitcher />
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {user.isAdmin && (
             <Link to="/admin" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label="People and settings">
               <Settings size={18} />

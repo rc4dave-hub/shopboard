@@ -325,6 +325,9 @@ function TitleField({ value, onSave }: { value: string; onSave: (title: string) 
         if (next && next !== value) onSave(next)
         else setTitle(value)
       }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+      }}
       className="w-full min-w-0 bg-transparent text-lg font-semibold outline-none sm:max-w-md"
     />
   )
