@@ -99,7 +99,7 @@ export function CardModal({
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-medium tracking-wide text-muted uppercase">{listName}</p>
           <span className="flex items-center gap-1">
-            {!detail.card.archived && (
+            {user?.isAdmin && !detail.card.archived && (
               <button type="button" aria-label="Archive card" onClick={onArchive} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-danger">
                 <Trash2 size={18} />
               </button>
@@ -317,21 +317,19 @@ export function CardModal({
                 onChanged={() => void run(async () => {})}
               />
             </section>
-            <section className="flex flex-wrap gap-2">
-              {detail.card.archived ? (
-                <>
-                  <Button size="sm" variant="soft" onClick={() => void run(() => api(`/api/cards/${cardId}/restore`, { method: 'POST', json: {} }))}>Restore</Button>
-                  <Button size="sm" variant="danger" onClick={() => {
-                    if (window.confirm('Delete this card and its files forever?')) {
-                      void run(async () => {
-                        await api(`/api/cards/${cardId}`, { method: 'DELETE' })
-                        onClose()
-                      })
-                    }
-                  }}>Delete forever</Button>
-                </>
-              ) : null}
-            </section>
+            {user?.isAdmin && detail.card.archived && (
+              <section className="flex flex-wrap gap-2">
+                <Button size="sm" variant="soft" onClick={() => void run(() => api(`/api/cards/${cardId}/restore`, { method: 'POST', json: {} }))}>Restore</Button>
+                <Button size="sm" variant="danger" onClick={() => {
+                  if (window.confirm('Delete this card and its files forever?')) {
+                    void run(async () => {
+                      await api(`/api/cards/${cardId}`, { method: 'DELETE' })
+                      onClose()
+                    })
+                  }
+                }}>Delete forever</Button>
+              </section>
+            )}
           </aside>
         </div>
       </div>
@@ -409,6 +407,8 @@ function LabelManager({
   onChanged: () => void
 }) {
   const toast = useToast()
+  const { user } = useAuth()
+  const canManage = Boolean(user?.isAdmin)
   const [name, setName] = useState('')
   const [color, setColor] = useState('teal')
   const [adding, setAdding] = useState(false)
@@ -425,6 +425,7 @@ function LabelManager({
             onSave={(nextName, nextColor) =>
               api(`/api/labels/${label.id}`, { method: 'PATCH', json: { name: nextName, color: nextColor } }).then(onChanged)
             }
+            canDelete={canManage}
             onDelete={() => api(`/api/labels/${label.id}`, { method: 'DELETE' }).then(onChanged)}
             onError={(err) => toast.error(errorMessage(err))}
           />
@@ -451,9 +452,9 @@ function LabelManager({
             <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
           </div>
         </form>
-      ) : (
+      ) : canManage ? (
         <button type="button" className="text-xs text-accent" onClick={() => setAdding(true)}>New label</button>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -461,12 +462,14 @@ function LabelManager({
 function LabelRow({
   label,
   count,
+  canDelete,
   onSave,
   onDelete,
   onError,
 }: {
   label: BoardPayload['labels'][number]
   count: number
+  canDelete: boolean
   onSave: (name: string, color: string) => Promise<unknown>
   onDelete: () => Promise<unknown>
   onError: (err: unknown) => void
@@ -494,9 +497,11 @@ function LabelRow({
           }}
           className="min-w-0 flex-1 bg-transparent text-sm outline-none"
         />
-        <button type="button" className="text-xs text-danger" onClick={() => setConfirming(true)}>
-          Delete
-        </button>
+        {canDelete && (
+          <button type="button" className="text-xs text-danger" onClick={() => setConfirming(true)}>
+            Delete
+          </button>
+        )}
       </div>
       <div className="mt-2">
         <ColorDots color={label.color} onPick={(next) => save(name.trim(), next)} />

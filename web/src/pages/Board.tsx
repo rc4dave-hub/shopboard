@@ -26,6 +26,7 @@ import { Archive, GripVertical, Plus, Share2, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.ts'
+import { useAuth } from '../auth.tsx'
 import { CardFace } from '../components/CardFace.tsx'
 import { CardModal } from '../components/CardModal.tsx'
 import { Button, Select, TextInput, cx } from '../components/ui.tsx'
@@ -78,6 +79,8 @@ function applyMove(cards: CardSummary[], cardId: string, toListId: string, index
 export function BoardPage() {
   const { boardId = '' } = useParams()
   const toast = useToast()
+  const { user } = useAuth()
+  const admin = Boolean(user?.isAdmin)
   const [board, setBoard] = useState<BoardPayload | null>(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<CardFilter>(emptyFilter)
@@ -286,11 +289,12 @@ export function BoardPage() {
                     await api(`/api/lists/${list.id}/cards`, { json: { title } })
                     await reload()
                   }}
+                  canArchive={admin}
                   onArchiveCard={(cardId) => void archiveCard(cardId)}
                 />
               ))}
             </SortableContext>
-            <AddList onAdd={addList} />
+            {admin && <AddList onAdd={addList} />}
           </div>
         </div>
         <DragOverlay>
@@ -407,6 +411,7 @@ function Column({
   onOpen,
   onRename,
   onArchive,
+  canArchive,
   onArchiveCard,
   onAdd,
 }: {
@@ -417,6 +422,7 @@ function Column({
   onOpen: (id: string) => void
   onRename: (title: string) => Promise<void>
   onArchive: () => Promise<void>
+  canArchive: boolean
   onArchiveCard: (cardId: string) => void
   onAdd: (title: string) => Promise<void>
 }) {
@@ -484,7 +490,7 @@ function Column({
       <div ref={setDropRef} className="min-h-16 flex-1 space-y-2 overflow-y-auto px-2 py-2">
         <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
           {cards.map((card) => (
-            <SortableCard key={card.id} card={card} users={users} disabled={dragDisabled} onOpen={onOpen} onArchive={() => onArchiveCard(card.id)} />
+            <SortableCard key={card.id} card={card} users={users} disabled={dragDisabled} onOpen={onOpen} onArchive={canArchive ? () => onArchiveCard(card.id) : undefined} />
           ))}
         </SortableContext>
       </div>
@@ -516,7 +522,7 @@ function Column({
   )
 }
 
-function SortableCard({ card, users, disabled, onOpen, onArchive }: { card: CardSummary; users: User[]; disabled: boolean; onOpen: (id: string) => void; onArchive: () => void }) {
+function SortableCard({ card, users, disabled, onOpen, onArchive }: { card: CardSummary; users: User[]; disabled: boolean; onOpen: (id: string) => void; onArchive?: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', listId: card.listId },
@@ -532,20 +538,22 @@ function SortableCard({ card, users, disabled, onOpen, onArchive }: { card: Card
       onClick={() => onOpen(card.id)}
     >
       <CardFace card={card} users={users} />
-      <button
-        type="button"
-        className="card-archive absolute top-1.5 right-1.5 z-10 grid h-7 w-7 place-items-center rounded-md bg-surface text-muted shadow-sm ring-1 ring-line hover:text-danger"
-        aria-label={`Archive ${card.title}`}
-        onPointerDown={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
-        onTouchStart={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onArchive()
-        }}
-      >
-        <Trash2 size={14} />
-      </button>
+      {onArchive && (
+        <button
+          type="button"
+          className="card-archive absolute top-1.5 right-1.5 z-10 grid h-7 w-7 place-items-center rounded-md bg-surface text-muted shadow-sm ring-1 ring-line hover:text-danger"
+          aria-label={`Archive ${card.title}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onTouchStart={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onArchive()
+          }}
+        >
+          <Trash2 size={14} />
+        </button>
+      )}
     </div>
   )
 }
@@ -648,6 +656,8 @@ function ArchiveDrawer({
   onOpen: (id: string) => void
 }) {
   const toast = useToast()
+  const { user } = useAuth()
+  const admin = Boolean(user?.isAdmin)
   const lists = board.lists.filter((list) => list.archived).sort(byPosition)
   const cards = board.cards.filter((card) => card.archived && !lists.some((list) => list.id === card.listId))
   async function act(path: string, method = 'POST') {
@@ -686,12 +696,14 @@ function ArchiveDrawer({
           {cards.map((card) => (
             <li key={card.id} className="rounded-lg border border-line px-3 py-2">
               <button type="button" className="text-left text-sm font-medium hover:text-accent" onClick={() => onOpen(card.id)}>{card.title}</button>
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="soft" onClick={() => void act(`/api/cards/${card.id}/restore`)}>Restore</Button>
-                <Button size="sm" variant="ghost" className="text-danger" onClick={() => {
-                  if (window.confirm(`Delete “${card.title}” forever? Attachments go with it.`)) void act(`/api/cards/${card.id}`, 'DELETE')
-                }}>Delete</Button>
-              </div>
+              {admin && (
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" variant="soft" onClick={() => void act(`/api/cards/${card.id}/restore`)}>Restore</Button>
+                  <Button size="sm" variant="ghost" className="text-danger" onClick={() => {
+                    if (window.confirm(`Delete “${card.title}” forever? Attachments go with it.`)) void act(`/api/cards/${card.id}`, 'DELETE')
+                  }}>Delete</Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

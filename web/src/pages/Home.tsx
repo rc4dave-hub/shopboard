@@ -14,6 +14,7 @@ import { Archive, GripVertical, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.ts'
+import { useAuth } from '../auth.tsx'
 import { usePolling } from '../lib/poll.ts'
 import { relativeTime } from '../lib/format.ts'
 import { useToast } from '../toast.tsx'
@@ -23,6 +24,8 @@ import { Button, TextInput, cx } from '../components/ui.tsx'
 export function HomePage() {
   const toast = useToast()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const admin = Boolean(user?.isAdmin)
   const [boards, setBoards] = useState<BoardSummary[]>([])
   const [archived, setArchived] = useState<BoardSummary[]>([])
   const [revision, setRevision] = useState(0)
@@ -110,25 +113,31 @@ export function HomePage() {
             <p className="mt-1 text-sm text-muted">One board per machine, customer, or the whole floor.</p>
           </div>
         </div>
-        <form onSubmit={(event) => void create(event)} className="mt-5 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <TextInput value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Board name, like Haas VF-2 or Prototype" required aria-label="Board name" />
-            <Button type="submit" disabled={busy} className="shrink-0">
-              <Plus size={16} /> New board
-            </Button>
-          </div>
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={template} onChange={(event) => setTemplate(event.target.checked)} />
-            <span>
-              Start with shop stages
-              <span className="mt-0.5 block text-xs text-muted">Incoming, Programming, Setup, On machine, Inspection, Ready</span>
-            </span>
-          </label>
-        </form>
+        {admin && (
+          <form onSubmit={(event) => void create(event)} className="mt-5 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <TextInput value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Board name, like Haas VF-2 or Prototype" required aria-label="Board name" />
+              <Button type="submit" disabled={busy} className="shrink-0">
+                <Plus size={16} /> New board
+              </Button>
+            </div>
+            <label className="mt-3 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={template} onChange={(event) => setTemplate(event.target.checked)} />
+              <span>
+                Start with shop stages
+                <span className="mt-0.5 block text-xs text-muted">Incoming, Programming, Setup, On machine, Inspection, Ready</span>
+              </span>
+            </label>
+          </form>
+        )}
 
         {error && <p className="mt-4 text-sm text-danger">{error}</p>}
         {!loaded && !error && <p className="mt-6 text-sm text-muted">Loading boards…</p>}
-        {loaded && boards.length === 0 && <p className="mt-6 text-sm text-muted">No boards yet. Create one and the crew will see it on their next look at this page.</p>}
+        {loaded && boards.length === 0 && (
+          <p className="mt-6 text-sm text-muted">
+            {admin ? 'No boards yet. Create one and the crew will see it on their next look at this page.' : 'No boards yet.'}
+          </p>
+        )}
 
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
           <SortableContext items={boards.map((board) => board.id)} strategy={verticalListSortingStrategy}>
